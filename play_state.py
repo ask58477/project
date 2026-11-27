@@ -5,9 +5,11 @@ import game_framework
 from player import Player
 from enemy import Enemy, YellowEnemy, RedEnemy
 from spawn_manager import SpawnManager
+from fade import draw_black_overlay
 
 stage_timer = 0.0
 game_speed = 1.0
+FADE_IN_DURATION = 0.8
 HIT_STOP_DURATION = 0.06
 hit_stop_remaining = 0.0
 SLASH_SHAKE_STRENGTH = 3
@@ -69,6 +71,7 @@ rating_effect_image = None
 rating_effects = []
 combo_image = None
 combo_count = 0
+fade_in_elapsed = 0.0
 player = None
 enemies = []
 spawn_manager = None
@@ -175,6 +178,7 @@ class RatingEffect:
 
 def enter():
     global stage_timer, game_speed, hit_stop_remaining, background
+    global fade_in_elapsed
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
@@ -183,6 +187,7 @@ def enter():
     global spawn_manager
     stage_timer = 0.0
     game_speed = 1.0
+    fade_in_elapsed = 0.0
     hit_stop_remaining = 0.0
     camera_shake_remaining = 0.0
     camera_shake_duration = 0.0
@@ -295,8 +300,12 @@ def handle_events():
         player.handle_event(event)
 
 def update():
-    global stage_timer, hit_stop_remaining, combo_count
+    global stage_timer, hit_stop_remaining, combo_count, fade_in_elapsed
     update_camera_shake(game_framework.frame_time)
+    fade_in_elapsed = min(
+        FADE_IN_DURATION,
+        fade_in_elapsed + game_framework.frame_time
+    )
     if hit_stop_remaining > 0.0:
         hit_stop_remaining = max(
             0.0, hit_stop_remaining - game_framework.frame_time
@@ -437,4 +446,10 @@ def draw():
         effect.draw(camera_offset_x, camera_offset_y)
     player.draw_health(camera_offset_x, camera_offset_y)
     draw_combo()
+    if fade_in_elapsed < FADE_IN_DURATION:
+        draw_black_overlay(
+            255 * (1.0 - fade_in_elapsed / FADE_IN_DURATION),
+            SCREEN_W,
+            SCREEN_H
+        )
     update_canvas()
