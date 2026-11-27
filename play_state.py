@@ -31,9 +31,10 @@ RATING_FRAME_COUNT = 8
 RATING_FRAME_DURATION = 0.05
 RATING_EFFECT_DRAW_W = 280
 RATING_EFFECT_DRAW_H = 156
-RATING_FRAME_ROWS = {
+RATING_FRAME_TOPS = {
     'PERFECT': 0,
-    'GOOD': 1,
+    'GOOD': RATING_FRAME_HEIGHT,
+    'MISS': 640,
 }
 camera_shake_remaining = 0.0
 camera_shake_duration = 0.0
@@ -82,10 +83,10 @@ class ParryEffect:
         )
 
 class RatingEffect:
-    def __init__(self, x, y, frame_row):
+    def __init__(self, x, y, frame_top):
         self.x = x
         self.y = y
-        self.frame_row = frame_row
+        self.frame_top = frame_top
         self.elapsed = 0.0
 
     def update(self, dt):
@@ -102,8 +103,7 @@ class RatingEffect:
         )
         rating_effect_image.clip_composite_draw(
             frame * RATING_FRAME_STRIDE,
-            rating_effect_image.h -
-            (self.frame_row + 1) * RATING_FRAME_HEIGHT,
+            rating_effect_image.h - self.frame_top - RATING_FRAME_HEIGHT,
             RATING_FRAME_WIDTH,
             RATING_FRAME_HEIGHT,
             0,
@@ -208,7 +208,22 @@ def update():
 
     dt = game_framework.frame_time * game_speed
     stage_timer += dt
+    previous_player_state = player.state
     player.update(dt)
+    if (
+        previous_player_state == 'SLASH' and
+        player.state == 'WHIFF_RECOVERY'
+    ) or (
+        previous_player_state == 'PARRY' and
+        player.state == 'PARRY_RECOVERY'
+    ):
+        rating_effects.append(
+            RatingEffect(
+                player.x,
+                player.y + 170,
+                RATING_FRAME_TOPS['MISS']
+            )
+        )
     for effect in parry_effects:
         effect.update(dt)
     parry_effects[:] = [
@@ -229,12 +244,12 @@ def update():
             rating = player.get_hit_rating(enemy.x)
             if rating is not None and enemy.hit_by_slash(slash_hitbox):
                 player.register_slash_hit()
-                if rating in RATING_FRAME_ROWS:
+                if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
                             enemy.x,
                             enemy.y + 170,
-                            RATING_FRAME_ROWS[rating]
+                            RATING_FRAME_TOPS[rating]
                         )
                     )
                 trigger_camera_shake(
@@ -244,12 +259,12 @@ def update():
             rating = player.get_hit_rating(enemy.x)
             if rating is not None and enemy.hit_by_parry(parry_hitbox):
                 player.register_parry_hit()
-                if rating in RATING_FRAME_ROWS:
+                if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
                             enemy.x,
                             enemy.y + 170,
-                            RATING_FRAME_ROWS[rating]
+                            RATING_FRAME_TOPS[rating]
                         )
                     )
                 hit_stop_remaining = max(
