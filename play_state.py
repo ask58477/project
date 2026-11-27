@@ -49,6 +49,11 @@ RATING_FRAME_TOPS = {
     'GOOD': RATING_FRAME_HEIGHT,
     'MISS': 640,
 }
+COMBO_FRAME_WIDTH = 400
+COMBO_FRAME_HEIGHT = 670
+COMBO_DIGIT_DRAW_W = 80
+COMBO_DIGIT_DRAW_H = 150
+COMBO_DRAW_Y = 630
 camera_shake_remaining = 0.0
 camera_shake_duration = 0.0
 camera_shake_strength = 0.0
@@ -62,6 +67,8 @@ attack_effect_image = None
 attack_effects = []
 rating_effect_image = None
 rating_effects = []
+combo_image = None
+combo_count = 0
 player = None
 enemies = []
 spawn_manager = None
@@ -171,7 +178,7 @@ def enter():
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
-    global attack_effects, rating_effect_image
+    global attack_effects, rating_effect_image, combo_image, combo_count
     global rating_effects, player, enemies
     global spawn_manager
     stage_timer = 0.0
@@ -186,9 +193,11 @@ def enter():
     parry_effect_image = load_image('resources/effect.png')
     attack_effect_image = load_image('resources/effect3.png')
     rating_effect_image = load_image('resources/effect2.png')
+    combo_image = load_image('resources/effect4.png')
     parry_effects = []
     attack_effects = []
     rating_effects = []
+    combo_count = 0
     player = Player()
     enemies = []
     spawn_manager = SpawnManager()
@@ -213,6 +222,38 @@ def trigger_camera_shake(strength, duration):
     camera_shake_strength = max(camera_shake_strength, strength)
     camera_shake_duration = max(camera_shake_duration, duration)
     camera_shake_remaining = max(camera_shake_remaining, duration)
+
+def register_combo_hit(rating):
+    global combo_count
+    if rating == 'PERFECT':
+        combo_count += 2
+    elif rating == 'GOOD':
+        combo_count += 1
+
+def draw_combo():
+    digits = str(combo_count)
+    digit_width = min(
+        COMBO_DIGIT_DRAW_W,
+        (SCREEN_W - 40) / len(digits)
+    )
+    digit_height = COMBO_DIGIT_DRAW_H * digit_width / COMBO_DIGIT_DRAW_W
+    first_center_x = SCREEN_W / 2 - digit_width * len(digits) / 2
+    for index, character in enumerate(digits):
+        digit = int(character)
+        frame_col = digit % 6
+        frame_row = digit // 6
+        combo_image.clip_composite_draw(
+            frame_col * COMBO_FRAME_WIDTH,
+            combo_image.h - (frame_row + 1) * COMBO_FRAME_HEIGHT,
+            COMBO_FRAME_WIDTH,
+            COMBO_FRAME_HEIGHT,
+            0,
+            '',
+            first_center_x + (index + 0.5) * digit_width,
+            COMBO_DRAW_Y,
+            digit_width,
+            digit_height
+        )
 
 def update_camera_shake(dt):
     global camera_shake_remaining, camera_shake_duration
@@ -254,7 +295,7 @@ def handle_events():
         player.handle_event(event)
 
 def update():
-    global stage_timer, hit_stop_remaining
+    global stage_timer, hit_stop_remaining, combo_count
     update_camera_shake(game_framework.frame_time)
     if hit_stop_remaining > 0.0:
         hit_stop_remaining = max(
@@ -314,6 +355,7 @@ def update():
                 RATING_FRAME_TOPS['MISS']
             )
         )
+        combo_count = 0
     for effect in parry_effects:
         effect.update(dt)
     parry_effects[:] = [
@@ -334,6 +376,7 @@ def update():
             rating = player.get_hit_rating(enemy.x)
             if rating is not None and enemy.hit_by_slash(slash_hitbox):
                 player.register_slash_hit()
+                register_combo_hit(rating)
                 if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
@@ -349,6 +392,7 @@ def update():
             rating = player.get_hit_rating(enemy.x)
             if rating is not None and enemy.hit_by_parry(parry_hitbox):
                 player.register_parry_hit()
+                register_combo_hit(rating)
                 if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
@@ -392,4 +436,5 @@ def draw():
     for effect in rating_effects:
         effect.draw(camera_offset_x, camera_offset_y)
     player.draw_health(camera_offset_x, camera_offset_y)
+    draw_combo()
     update_canvas()
