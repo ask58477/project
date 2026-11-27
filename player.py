@@ -34,6 +34,9 @@ MAX_HEALTH = 3
 WHIFF_RECOVERY_DURATION = 0.25
 PARRY_MISS_RECOVERY_DURATION = 0.1
 GROUND_Y = 170
+ATTACK_NEAR_DISTANCE = 50
+PERFECT_MAX_DISTANCE = 110
+ATTACK_FAR_DISTANCE = 160
 
 class Player:
     def __init__(self):
@@ -171,8 +174,8 @@ class Player:
         if self.state != 'SLASH':
             return None
 
-        near_x = self.x + self.dir * 50
-        far_x = self.x + self.dir * 160
+        near_x = self.x + self.dir * ATTACK_NEAR_DISTANCE
+        far_x = self.x + self.dir * ATTACK_FAR_DISTANCE
         return (
             min(near_x, far_x),
             self.y - 73,
@@ -184,14 +187,22 @@ class Player:
         if self.state != 'PARRY':
             return None
 
-        near_x = self.x + self.dir * 50
-        far_x = self.x + self.dir * 160
+        near_x = self.x + self.dir * ATTACK_NEAR_DISTANCE
+        far_x = self.x + self.dir * ATTACK_FAR_DISTANCE
         return (
             min(near_x, far_x),
             self.y - 73,
             max(near_x, far_x),
             self.y + 65
         )
+
+    def get_hit_rating(self, target_x):
+        distance = (target_x - self.x) * self.dir
+        if not ATTACK_NEAR_DISTANCE <= distance <= ATTACK_FAR_DISTANCE:
+            return None
+        if distance <= PERFECT_MAX_DISTANCE:
+            return 'PERFECT'
+        return 'GOOD'
 
     def get_hitbox(self):
         return (
@@ -229,27 +240,29 @@ class Player:
         )
 
     def draw_hit_zone(self, cam_x=0, cam_y=0):
-        hitbox = self.get_slash_hitbox()
+        hitbox = self.get_slash_hitbox() or self.get_parry_hitbox()
         if hitbox is None:
             return
 
-        zone_left, zone_bottom, zone_right, zone_top = hitbox
-        zone_left += cam_x
-        zone_right += cam_x
+        _, zone_bottom, _, zone_top = hitbox
         zone_bottom += cam_y
         zone_top += cam_y
         px = self.x + cam_x
-        py = self.y + cam_y
-        near_x = px + self.dir * 50
-        perfect_x = px + self.dir * 110
-        perfect_left = min(near_x, perfect_x)
-        perfect_right = max(near_x, perfect_x)
+        perfect_edge_x = px + self.dir * PERFECT_MAX_DISTANCE
+        perfect_left = min(
+            px + self.dir * ATTACK_NEAR_DISTANCE, perfect_edge_x
+        )
+        perfect_right = max(
+            px + self.dir * ATTACK_NEAR_DISTANCE, perfect_edge_x
+        )
+        good_left = min(perfect_edge_x, px + self.dir * ATTACK_FAR_DISTANCE)
+        good_right = max(perfect_edge_x, px + self.dir * ATTACK_FAR_DISTANCE)
 
         draw_rectangle(
-            zone_left, zone_bottom, zone_right, zone_top,
-            0, 255, 255
+            perfect_left, zone_bottom, perfect_right, zone_top,
+            255, 0, 220
         )
         draw_rectangle(
-            perfect_left, py - 68, perfect_right, py - 58,
-            255, 0, 220
+            good_left, zone_bottom, good_right, zone_top,
+            0, 255, 255
         )

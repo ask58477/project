@@ -2,10 +2,21 @@ from enemy import Enemy, YellowEnemy, RedEnemy
 
 
 # Direction is the travel direction: -1 enters from the right, +1 from the left.
-DEFAULT_SPAWN_SCHEDULE = (
+DEFAULT_SPAWN_CYCLE = (
     (1.0, Enemy, -1),
     (2.0, YellowEnemy, 1),
     (4.0, RedEnemy, -1),
+)
+SPAWN_CYCLE_COUNT = 3
+SPAWN_CYCLE_DURATION = 4.0
+DEFAULT_SPAWN_SCHEDULE = tuple(
+    (
+        spawn_time + cycle * SPAWN_CYCLE_DURATION,
+        enemy_type,
+        direction,
+    )
+    for cycle in range(SPAWN_CYCLE_COUNT)
+    for spawn_time, enemy_type, direction in DEFAULT_SPAWN_CYCLE
 )
 
 
