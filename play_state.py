@@ -1,5 +1,6 @@
 import random
 from pico2d import clear_canvas, update_canvas, get_events, load_image
+from pico2d import load_wav
 from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_q, SDLK_e, SDLK_r
 import game_framework
 from player import Player
@@ -72,6 +73,9 @@ rating_effects = []
 combo_image = None
 combo_count = 0
 fade_in_elapsed = 0.0
+parry_sound = None
+slash_sound = None
+slash_hit_sound = None
 player = None
 enemies = []
 spawn_manager = None
@@ -183,6 +187,7 @@ def enter():
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
     global attack_effects, rating_effect_image, combo_image, combo_count
+    global parry_sound, slash_sound, slash_hit_sound
     global rating_effects, player, enemies
     global spawn_manager
     stage_timer = 0.0
@@ -199,6 +204,9 @@ def enter():
     attack_effect_image = load_image('resources/effect3.png')
     rating_effect_image = load_image('resources/effect2.png')
     combo_image = load_image('resources/effect4.png')
+    parry_sound = load_wav('resources/parry.wav')
+    slash_sound = load_wav('resources/slash.wav')
+    slash_hit_sound = load_wav('resources/slash_hit.wav')
     parry_effects = []
     attack_effects = []
     rating_effects = []
@@ -209,11 +217,15 @@ def enter():
 
 def exit():
     global player, enemies, parry_effects, attack_effects, rating_effects
+    global parry_sound, slash_sound, slash_hit_sound
     del player
     enemies.clear()
     parry_effects.clear()
     attack_effects.clear()
     rating_effects.clear()
+    parry_sound = None
+    slash_sound = None
+    slash_hit_sound = None
 
 def pause():
     pass
@@ -365,6 +377,11 @@ def update():
             )
         )
         combo_count = 0
+    if (
+        previous_player_state == 'SLASH' and
+        player.state == 'WHIFF_RECOVERY'
+    ):
+        slash_sound.play()
     for effect in parry_effects:
         effect.update(dt)
     parry_effects[:] = [
@@ -386,6 +403,7 @@ def update():
             if rating is not None and enemy.hit_by_slash(slash_hitbox):
                 player.register_slash_hit()
                 register_combo_hit(rating)
+                slash_hit_sound.play()
                 if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
@@ -402,6 +420,7 @@ def update():
             if rating is not None and enemy.hit_by_parry(parry_hitbox):
                 player.register_parry_hit()
                 register_combo_hit(rating)
+                parry_sound.play()
                 if rating in RATING_FRAME_TOPS:
                     rating_effects.append(
                         RatingEffect(
