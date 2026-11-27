@@ -1,6 +1,6 @@
 import random
 from pico2d import clear_canvas, update_canvas, get_events, load_image
-from pico2d import load_wav
+from pico2d import load_wav, load_music
 from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_q, SDLK_e, SDLK_r
 import game_framework
 from player import Player
@@ -76,6 +76,7 @@ fade_in_elapsed = 0.0
 parry_sound = None
 slash_sound = None
 slash_hit_sound = None
+stage_music = None
 player = None
 enemies = []
 spawn_manager = None
@@ -187,7 +188,7 @@ def enter():
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
     global attack_effects, rating_effect_image, combo_image, combo_count
-    global parry_sound, slash_sound, slash_hit_sound
+    global parry_sound, slash_sound, slash_hit_sound, stage_music
     global rating_effects, player, enemies
     global spawn_manager
     stage_timer = 0.0
@@ -207,6 +208,8 @@ def enter():
     parry_sound = load_wav('resources/parry.wav')
     slash_sound = load_wav('resources/slash.wav')
     slash_hit_sound = load_wav('resources/slash_hit.wav')
+    stage_music = load_music('resources/1track.mp3')
+    stage_music.repeat_play()
     parry_effects = []
     attack_effects = []
     rating_effects = []
@@ -217,7 +220,7 @@ def enter():
 
 def exit():
     global player, enemies, parry_effects, attack_effects, rating_effects
-    global parry_sound, slash_sound, slash_hit_sound
+    global parry_sound, slash_sound, slash_hit_sound, stage_music
     del player
     enemies.clear()
     parry_effects.clear()
@@ -226,6 +229,9 @@ def exit():
     parry_sound = None
     slash_sound = None
     slash_hit_sound = None
+    if stage_music is not None:
+        stage_music.stop()
+        stage_music = None
 
 def pause():
     pass
