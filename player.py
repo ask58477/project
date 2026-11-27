@@ -238,31 +238,3 @@ class Player:
             left + total_width + 3, bottom + segment_h + 3,
             235, 235, 235
         )
-
-    def draw_hit_zone(self, cam_x=0, cam_y=0):
-        hitbox = self.get_slash_hitbox() or self.get_parry_hitbox()
-        if hitbox is None:
-            return
-
-        _, zone_bottom, _, zone_top = hitbox
-        zone_bottom += cam_y
-        zone_top += cam_y
-        px = self.x + cam_x
-        perfect_edge_x = px + self.dir * PERFECT_MAX_DISTANCE
-        perfect_left = min(
-            px + self.dir * ATTACK_NEAR_DISTANCE, perfect_edge_x
-        )
-        perfect_right = max(
-            px + self.dir * ATTACK_NEAR_DISTANCE, perfect_edge_x
-        )
-        good_left = min(perfect_edge_x, px + self.dir * ATTACK_FAR_DISTANCE)
-        good_right = max(perfect_edge_x, px + self.dir * ATTACK_FAR_DISTANCE)
-
-        draw_rectangle(
-            perfect_left, zone_bottom, perfect_right, zone_top,
-            255, 0, 220
-        )
-        draw_rectangle(
-            good_left, zone_bottom, good_right, zone_top,
-            0, 255, 255
-        )

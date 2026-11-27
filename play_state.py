@@ -24,6 +24,19 @@ EFFECT_FRAME_HEIGHT = 400
 EFFECT_FRAME_TOP = 300
 EFFECT_DRAW_W = 192
 EFFECT_DRAW_H = 240
+ATTACK_EFFECT_FRAME_WIDTH = 300
+ATTACK_EFFECT_FRAME_HEIGHT = 335
+ATTACK_EFFECT_FRAME_STRIDE = 300
+ATTACK_EFFECT_FRAME_COUNT = 8
+ATTACK_EFFECT_FRAME_DURATION = 0.04
+ATTACK_EFFECT_DRAW_W = 240
+ATTACK_EFFECT_DRAW_H = 268
+ATTACK_EFFECT_ROWS = {
+    1: 0,
+    2: 1,
+}
+ATTACK_EFFECT_OFFSET_X = 105
+ATTACK_EFFECT_OFFSET_Y = 40
 RATING_FRAME_WIDTH = 280
 RATING_FRAME_HEIGHT = 268
 RATING_FRAME_STRIDE = 300
@@ -45,6 +58,8 @@ SCREEN_W, SCREEN_H = 1280, 720
 background = None
 parry_effect_image = None
 parry_effects = []
+attack_effect_image = None
+attack_effects = []
 rating_effect_image = None
 rating_effects = []
 player = None
@@ -80,6 +95,43 @@ class ParryEffect:
             self.y + cam_y,
             EFFECT_DRAW_W,
             EFFECT_DRAW_H
+        )
+
+class AttackEffect:
+    def __init__(self, x, y, direction, frame_row):
+        self.x = x
+        self.y = y
+        self.direction = direction
+        self.frame_row = frame_row
+        self.elapsed = 0.0
+
+    def update(self, dt):
+        self.elapsed += dt
+
+    @property
+    def is_finished(self):
+        return (
+            self.elapsed >=
+            ATTACK_EFFECT_FRAME_COUNT * ATTACK_EFFECT_FRAME_DURATION
+        )
+
+    def draw(self, cam_x, cam_y):
+        frame = min(
+            int(self.elapsed / ATTACK_EFFECT_FRAME_DURATION),
+            ATTACK_EFFECT_FRAME_COUNT - 1
+        )
+        attack_effect_image.clip_composite_draw(
+            frame * ATTACK_EFFECT_FRAME_STRIDE,
+            attack_effect_image.h -
+            (self.frame_row + 1) * ATTACK_EFFECT_FRAME_HEIGHT,
+            ATTACK_EFFECT_FRAME_WIDTH,
+            ATTACK_EFFECT_FRAME_HEIGHT,
+            0,
+            'h' if self.direction == -1 else '',
+            self.x + cam_x,
+            self.y + cam_y,
+            ATTACK_EFFECT_DRAW_W,
+            ATTACK_EFFECT_DRAW_H
         )
 
 class RatingEffect:
@@ -118,7 +170,8 @@ def enter():
     global stage_timer, game_speed, hit_stop_remaining, background
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
-    global parry_effect_image, parry_effects, rating_effect_image
+    global parry_effect_image, parry_effects, attack_effect_image
+    global attack_effects, rating_effect_image
     global rating_effects, player, enemies
     global spawn_manager
     stage_timer = 0.0
@@ -131,18 +184,21 @@ def enter():
     camera_offset_y = 0.0
     background = load_image('resources/backgrounds.png')
     parry_effect_image = load_image('resources/effect.png')
+    attack_effect_image = load_image('resources/effect3.png')
     rating_effect_image = load_image('resources/effect2.png')
     parry_effects = []
+    attack_effects = []
     rating_effects = []
     player = Player()
     enemies = []
     spawn_manager = SpawnManager()
 
 def exit():
-    global player, enemies, parry_effects, rating_effects
+    global player, enemies, parry_effects, attack_effects, rating_effects
     del player
     enemies.clear()
     parry_effects.clear()
+    attack_effects.clear()
     rating_effects.clear()
 
 def pause():
@@ -208,8 +264,42 @@ def update():
 
     dt = game_framework.frame_time * game_speed
     stage_timer += dt
+    for effect in attack_effects:
+        effect.update(dt)
+    attack_effects[:] = [
+        effect for effect in attack_effects if not effect.is_finished
+    ]
     previous_player_state = player.state
+    previous_player_row = player.row
+    previous_player_frame = player.frame
     player.update(dt)
+    if (
+        previous_player_state == 'SLASH' and
+        previous_player_frame == 0.0 and
+        player.frame > 0.0
+    ):
+        attack_effects.append(
+            AttackEffect(
+                player.x + player.dir * ATTACK_EFFECT_OFFSET_X,
+                player.y + ATTACK_EFFECT_OFFSET_Y,
+                player.dir,
+                ATTACK_EFFECT_ROWS[1]
+            )
+        )
+    if (
+        previous_player_state == 'SLASH' and
+        previous_player_row == 1 and
+        player.state == 'SLASH' and
+        player.row == 2
+    ):
+        attack_effects.append(
+            AttackEffect(
+                player.x + player.dir * ATTACK_EFFECT_OFFSET_X,
+                player.y + ATTACK_EFFECT_OFFSET_Y,
+                player.dir,
+                ATTACK_EFFECT_ROWS[2]
+            )
+        )
     if (
         previous_player_state == 'SLASH' and
         player.state == 'WHIFF_RECOVERY'
@@ -294,8 +384,9 @@ def draw():
     )
     for enemy in enemies:
         enemy.draw(camera_offset_x, camera_offset_y)
-    player.draw_hit_zone(camera_offset_x, camera_offset_y)
     player.draw(camera_offset_x, camera_offset_y)
+    for effect in attack_effects:
+        effect.draw(camera_offset_x, camera_offset_y)
     for effect in parry_effects:
         effect.draw(camera_offset_x, camera_offset_y)
     for effect in rating_effects:
