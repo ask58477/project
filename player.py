@@ -33,6 +33,7 @@ PLAYER_HITBOX_HALF_H = 55
 MAX_HEALTH = 3
 WHIFF_RECOVERY_DURATION = 0.25
 PARRY_MISS_RECOVERY_DURATION = 0.1
+DAMAGE_INVINCIBILITY_DURATION = 1.0
 GROUND_Y = 170
 ATTACK_NEAR_DISTANCE = 50
 PERFECT_MAX_DISTANCE = 110
@@ -56,6 +57,7 @@ class Player:
         self.whiff_recovery = 0.0
         self.parry_hit = False
         self.parry_recovery = 0.0
+        self.invincibility_remaining = 0.0
 
     def start_slash(self, direction):
         if self.state == 'SLASH' and not self.slash_hit:
@@ -97,6 +99,9 @@ class Player:
                 self.start_parry(1)
 
     def update(self, dt):
+        self.invincibility_remaining = max(
+            0.0, self.invincibility_remaining - dt
+        )
         if self.state == 'IDLE':
             self.row = 0
             self.frame = (self.frame + 6.0 * dt) % len(SPRITE_LEFT_TABLE[0])
@@ -219,10 +224,11 @@ class Player:
         )
 
     def take_damage(self):
-        if self.health <= 0:
+        if self.health <= 0 or self.invincibility_remaining > 0.0:
             return False
 
         self.health -= 1
+        self.invincibility_remaining = DAMAGE_INVINCIBILITY_DURATION
         return True
 
     def draw_health(self, cam_x=0, cam_y=0):
