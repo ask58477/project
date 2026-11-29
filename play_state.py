@@ -74,6 +74,8 @@ fade_in_elapsed = 0.0
 parry_sound = None
 slash_sound = None
 slash_hit_sound = None
+player_hit_sound = None
+stage_fail_sound = None
 stage_music = None
 player = None
 enemies = []
@@ -187,6 +189,7 @@ def enter():
     global parry_effect_image, parry_effects, attack_effect_image
     global attack_effects, rating_effect_image, combo_image, combo_count
     global parry_sound, slash_sound, slash_hit_sound, stage_music
+    global player_hit_sound, stage_fail_sound
     global rating_effects, player, enemies
     global spawn_manager
     game_speed = 1.0
@@ -205,6 +208,8 @@ def enter():
     parry_sound = load_wav('resources/parry.wav')
     slash_sound = load_wav('resources/slash.wav')
     slash_hit_sound = load_wav('resources/slash_hit.wav')
+    player_hit_sound = load_wav('resources/player_hit.wav')
+    stage_fail_sound = load_wav('resources/stage_fail.wav')
     stage_music = load_music('resources/1track.mp3')
     stage_music.repeat_play()
     parry_effects = []
@@ -218,6 +223,7 @@ def enter():
 def exit():
     global player, enemies, parry_effects, attack_effects, rating_effects
     global parry_sound, slash_sound, slash_hit_sound, stage_music
+    global player_hit_sound, stage_fail_sound
     del player
     enemies.clear()
     parry_effects.clear()
@@ -226,6 +232,8 @@ def exit():
     parry_sound = None
     slash_sound = None
     slash_hit_sound = None
+    player_hit_sound = None
+    stage_fail_sound = None
     if stage_music is not None:
         stage_music.stop()
         stage_music = None
@@ -436,6 +444,9 @@ def update():
         if (enemy.state == 'APPROACH' and
                 enemy.overlaps_hitbox(player_hitbox)):
             if player.take_damage():
+                player_hit_sound.play()
+                if player.health == 0:
+                    stage_fail_sound.play()
                 trigger_camera_shake(
                     DAMAGE_SHAKE_STRENGTH, DAMAGE_SHAKE_DURATION
                 )

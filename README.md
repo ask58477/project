@@ -23,7 +23,7 @@
 * **상태 머신 (FSM):** 플레이어(`IDLE`, `SLASH`, `PARRY`, `HIT`) 및 적(`APPROACH`, `STUNNED`, `KNOCKBACK_DEAD`) 상태 분리
 * **공격 판정:** 공격/패링 히트박스를 안쪽 `PERFECT`(50~110px)와 바깥쪽 `GOOD`(110~160px) 구간으로 구분하며, 퍼펙트 성공 시 적 위에 `effect2.png` 이펙트를 표시
 * **타격감 연출 (Game Juice):** 패링 성공 시 역경직(Hit Stop), 카메라 흔들림(Screen Shake), 감속 넉백 물리 적용
-* **전투 효과음:** 패링 성공 시 `parry.wav`, 공격 성공 시 `slash_hit.wav`, 공격 실패 시 `slash.wav`를 재생
+* **전투 효과음:** 패링 성공 시 `parry.wav`, 공격 성공 시 `slash_hit.wav`, 공격 실패 시 `slash.wav`, 플레이어 피격 시 `player_hit.wav`를 재생하며 체력이 0이 되면 `stage_fail.wav`를 재생
 * **스테이지 음악:** 1스테이지 진입 시 `1track.mp3`를 반복 재생
 * **피버 시스템 (Fever Mode):** 50콤보 달성 시 게임 템포 가속 및 점수 배율 증가
 
