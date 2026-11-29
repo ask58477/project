@@ -1,14 +1,12 @@
 import random
 from pico2d import clear_canvas, update_canvas, get_events, load_image
 from pico2d import load_wav, load_music
-from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_q, SDLK_e, SDLK_r
+from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE
 import game_framework
 from player import Player
-from enemy import Enemy, YellowEnemy, RedEnemy
 from spawn_manager import SpawnManager
 from fade import draw_black_overlay
 
-stage_timer = 0.0
 game_speed = 1.0
 FADE_IN_DURATION = 0.8
 HIT_STOP_DURATION = 0.06
@@ -182,7 +180,7 @@ class RatingEffect:
         )
 
 def enter():
-    global stage_timer, game_speed, hit_stop_remaining, background
+    global game_speed, hit_stop_remaining, background
     global fade_in_elapsed
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
@@ -191,7 +189,6 @@ def enter():
     global parry_sound, slash_sound, slash_hit_sound, stage_music
     global rating_effects, player, enemies
     global spawn_manager
-    stage_timer = 0.0
     game_speed = 1.0
     fade_in_elapsed = 0.0
     hit_stop_remaining = 0.0
@@ -309,16 +306,12 @@ def handle_events():
         elif event.type == SDL_KEYDOWN:
             if event.key == SDLK_ESCAPE:
                 game_framework.quit()
-            elif event.key == SDLK_q:
-                enemies.append(Enemy(player.x + 80, player.y))
-            elif event.key == SDLK_e:
-                enemies.append(YellowEnemy(player.x + 80, player.y))
-            elif event.key == SDLK_r:
-                enemies.append(RedEnemy(player.x + 80, player.y))
         player.handle_event(event)
 
 def update():
-    global stage_timer, hit_stop_remaining, combo_count, fade_in_elapsed
+    global hit_stop_remaining, combo_count, fade_in_elapsed
+    frame_dt = game_framework.frame_time
+    enemies.extend(spawn_manager.update(frame_dt, player))
     update_camera_shake(game_framework.frame_time)
     fade_in_elapsed = min(
         FADE_IN_DURATION,
@@ -330,8 +323,7 @@ def update():
         )
         return
 
-    dt = game_framework.frame_time * game_speed
-    stage_timer += dt
+    dt = frame_dt * game_speed
     for effect in attack_effects:
         effect.update(dt)
     attack_effects[:] = [
@@ -398,7 +390,6 @@ def update():
     rating_effects[:] = [
         effect for effect in rating_effects if not effect.is_finished
     ]
-    enemies.extend(spawn_manager.update(dt, player))
     slash_hitbox = player.get_slash_hitbox()
     parry_hitbox = player.get_parry_hitbox()
     player_hitbox = player.get_hitbox()
