@@ -17,24 +17,41 @@ from fade import draw_black_overlay
 
 SCREEN_W, SCREEN_H = 1280, 720
 STAGE_01_CLICK_RECT = (90, 160, 420, 610)
+STAGE_02_CLICK_RECT = (475, 160, 805, 610)
+STAGE_03_CLICK_RECT = (865, 160, 1195, 610)
+STAGE_CLICK_RECTS = (
+    (1, STAGE_01_CLICK_RECT),
+    (2, STAGE_02_CLICK_RECT),
+    (3, STAGE_03_CLICK_RECT),
+)
+STAGE_MAP_PATHS = {
+    2: 'resources/backgrounds.png',
+    3: 'resources/stage3.png',
+}
 TRANSITION_DURATION = 0.8
+FADE_IN_DURATION = 0.8
 
 background_image = None
 menu_music = None
 selection_sound = None
 transitioning = False
 transition_elapsed = 0.0
+fade_in_elapsed = 0.0
+selected_stage = 0
 
 
 def enter():
     global background_image, menu_music, selection_sound
-    global transitioning, transition_elapsed
+    global transitioning, transition_elapsed, fade_in_elapsed
+    global selected_stage
     background_image = load_image('resources/start1.png')
     menu_music = load_music('resources/startbase.mp3')
     menu_music.repeat_play()
     selection_sound = load_wav('resources/stageselect.wav')
     transitioning = False
     transition_elapsed = 0.0
+    fade_in_elapsed = 0.0
+    selected_stage = 0
 
 
 def exit():
@@ -55,8 +72,7 @@ def resume():
 
 
 def handle_events():
-    global transitioning, transition_elapsed
-    left, top, right, bottom = STAGE_01_CLICK_RECT
+    global transitioning, transition_elapsed, selected_stage
     for event in get_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
@@ -67,19 +83,26 @@ def handle_events():
             game_framework.quit()
             return
         if (
-            event.type == SDL_MOUSEBUTTONDOWN and
-            event.button == SDL_BUTTON_LEFT and
-            left <= event.x <= right and
-            top <= event.y <= bottom
+            event.type != SDL_MOUSEBUTTONDOWN or
+            event.button != SDL_BUTTON_LEFT
         ):
-            selection_sound.play()
-            transitioning = True
-            transition_elapsed = 0.0
-            return
+            continue
+        for stage_number, rect in STAGE_CLICK_RECTS:
+            left, top, right, bottom = rect
+            if left <= event.x <= right and top <= event.y <= bottom:
+                selection_sound.play()
+                selected_stage = stage_number
+                transitioning = True
+                transition_elapsed = 0.0
+                return
 
 
 def update():
-    global transition_elapsed
+    global transition_elapsed, fade_in_elapsed
+    fade_in_elapsed = min(
+        FADE_IN_DURATION,
+        fade_in_elapsed + game_framework.frame_time
+    )
     if not transitioning:
         return
 
@@ -88,7 +111,14 @@ def update():
         transition_elapsed + game_framework.frame_time
     )
     if transition_elapsed >= TRANSITION_DURATION:
-        game_framework.change_state(play_state)
+        if selected_stage == 1:
+            game_framework.change_state(play_state)
+        else:
+            import stage_map_state
+            stage_map_state.set_background_path(
+                STAGE_MAP_PATHS[selected_stage]
+            )
+            game_framework.change_state(stage_map_state)
 
 
 def draw():
@@ -102,6 +132,12 @@ def draw():
     if transitioning:
         draw_black_overlay(
             255 * transition_elapsed / TRANSITION_DURATION,
+            SCREEN_W,
+            SCREEN_H
+        )
+    elif fade_in_elapsed < FADE_IN_DURATION:
+        draw_black_overlay(
+            255 * (1.0 - fade_in_elapsed / FADE_IN_DURATION),
             SCREEN_W,
             SCREEN_H
         )

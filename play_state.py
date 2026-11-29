@@ -1,7 +1,7 @@
 import random
 from pico2d import clear_canvas, update_canvas, get_events, load_image
 from pico2d import load_wav, load_music
-from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE
+from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_SPACE
 import game_framework
 from player import Player
 from spawn_manager import SpawnManager
@@ -10,6 +10,26 @@ from fade import draw_black_overlay
 game_speed = 1.0
 FADE_IN_DURATION = 0.8
 FAIL_TRANSITION_DURATION = 2.5
+# Duration measured from resources/1track.mp3.
+STAGE_MUSIC_DURATION = 64.130542
+CLEAR_FRAME_DURATION = 0.1
+CLEAR_DRAW_W = 900
+CLEAR_DRAW_H = 500
+CLEAR_EXIT_FADE_DURATION = 0.8
+# Visible logo crops ordered top-to-bottom, then left-to-right.
+CLEAR_FRAME_RECTS = (
+    (271, 39, 580, 296),
+    (1326, 11, 708, 322),
+    (213, 335, 757, 327),
+    (1548, 340, 650, 313),
+    (57, 714, 514, 251),
+    (635, 710, 512, 254),
+    (1219, 749, 562, 188),
+    (1826, 685, 538, 261),
+    (41, 1020, 538, 251),
+    (1272, 1125, 481, 105),
+)
+CLEAR_FRAME_COUNT = len(CLEAR_FRAME_RECTS)
 HIT_STOP_DURATION = 0.06
 hit_stop_remaining = 0.0
 SLASH_SHAKE_STRENGTH = 3
@@ -63,6 +83,7 @@ camera_offset_x = 0.0
 camera_offset_y = 0.0
 SCREEN_W, SCREEN_H = 1280, 720
 background = None
+clear_image = None
 parry_effect_image = None
 parry_effects = []
 attack_effect_image = None
@@ -74,11 +95,18 @@ combo_count = 0
 fade_in_elapsed = 0.0
 fail_transition_elapsed = 0.0
 stage_failed = False
+stage_elapsed = 0.0
+stage_cleared = False
+clear_frame_elapsed = 0.0
+clear_frame_index = 0
+clear_exit_transitioning = False
+clear_exit_elapsed = 0.0
 parry_sound = None
 slash_sound = None
 slash_hit_sound = None
 player_hit_sound = None
 stage_fail_sound = None
+stage_clear_sound = None
 stage_music = None
 player = None
 enemies = []
@@ -187,25 +215,35 @@ class RatingEffect:
 def enter():
     global game_speed, hit_stop_remaining, background
     global fade_in_elapsed, fail_transition_elapsed, stage_failed
+    global stage_elapsed, stage_cleared, clear_frame_elapsed
+    global clear_frame_index, clear_image
+    global clear_exit_transitioning, clear_exit_elapsed
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
     global attack_effects, rating_effect_image, combo_image, combo_count
     global parry_sound, slash_sound, slash_hit_sound, stage_music
-    global player_hit_sound, stage_fail_sound
+    global player_hit_sound, stage_fail_sound, stage_clear_sound
     global rating_effects, player, enemies
     global spawn_manager
     game_speed = 1.0
     fade_in_elapsed = 0.0
     fail_transition_elapsed = 0.0
     stage_failed = False
+    stage_elapsed = 0.0
+    stage_cleared = False
+    clear_frame_elapsed = 0.0
+    clear_frame_index = 0
+    clear_exit_transitioning = False
+    clear_exit_elapsed = 0.0
     hit_stop_remaining = 0.0
     camera_shake_remaining = 0.0
     camera_shake_duration = 0.0
     camera_shake_strength = 0.0
     camera_offset_x = 0.0
     camera_offset_y = 0.0
-    background = load_image('resources/backgrounds.png')
+    background = load_image('resources/stage1.png')
+    clear_image = load_image('resources/clear.png')
     parry_effect_image = load_image('resources/effect.png')
     attack_effect_image = load_image('resources/effect3.png')
     rating_effect_image = load_image('resources/effect2.png')
@@ -215,6 +253,7 @@ def enter():
     slash_hit_sound = load_wav('resources/slash_hit.wav')
     player_hit_sound = load_wav('resources/player_hit.wav')
     stage_fail_sound = load_wav('resources/stage_fail.wav')
+    stage_clear_sound = load_wav('resources/stage_clear.wav')
     stage_music = load_music('resources/1track.mp3')
     stage_music.repeat_play()
     parry_effects = []
@@ -228,7 +267,8 @@ def enter():
 def exit():
     global player, enemies, parry_effects, attack_effects, rating_effects
     global parry_sound, slash_sound, slash_hit_sound, stage_music
-    global player_hit_sound, stage_fail_sound
+    global player_hit_sound, stage_fail_sound, stage_clear_sound
+    global clear_image
     del player
     enemies.clear()
     parry_effects.clear()
@@ -239,6 +279,8 @@ def exit():
     slash_hit_sound = None
     player_hit_sound = None
     stage_fail_sound = None
+    stage_clear_sound = None
+    clear_image = None
     if stage_music is not None:
         stage_music.stop()
         stage_music = None
@@ -248,6 +290,21 @@ def pause():
 
 def resume():
     pass
+
+def return_to_stage_select():
+    import stage_select_state
+    game_framework.change_state(stage_select_state)
+
+def start_stage_clear():
+    global stage_cleared, clear_frame_elapsed, clear_frame_index
+    global stage_music
+    stage_cleared = True
+    clear_frame_elapsed = 0.0
+    clear_frame_index = 0
+    stage_clear_sound.play()
+    if stage_music is not None:
+        stage_music.stop()
+        stage_music = None
 
 def trigger_camera_shake(strength, duration):
     global camera_shake_remaining, camera_shake_duration
@@ -312,19 +369,29 @@ def update_camera_shake(dt):
     camera_offset_y = random.uniform(-intensity, intensity)
 
 def handle_events():
+    global clear_exit_transitioning, clear_exit_elapsed
     events = get_events()
     for event in events:
         if event.type == SDL_QUIT:
             game_framework.quit()
+            return
         elif event.type == SDL_KEYDOWN:
             if event.key == SDLK_ESCAPE:
                 game_framework.quit()
+                return
+        if stage_cleared:
+            if event.type == SDL_KEYDOWN and event.key == SDLK_SPACE:
+                if not clear_exit_transitioning:
+                    clear_exit_transitioning = True
+                    clear_exit_elapsed = 0.0
+            continue
         if not stage_failed:
             player.handle_event(event)
 
 def update():
     global game_speed, hit_stop_remaining, combo_count, fade_in_elapsed
-    global fail_transition_elapsed, stage_failed
+    global fail_transition_elapsed, stage_failed, stage_elapsed
+    global clear_frame_elapsed, clear_frame_index, clear_exit_elapsed
     frame_dt = game_framework.frame_time
     update_camera_shake(game_framework.frame_time)
     fade_in_elapsed = min(
@@ -339,10 +406,34 @@ def update():
         progress = fail_transition_elapsed / FAIL_TRANSITION_DURATION
         game_speed = 1.0 - progress
         if fail_transition_elapsed >= FAIL_TRANSITION_DURATION:
-            import stage_select_state
-            game_framework.change_state(stage_select_state)
+            return_to_stage_select()
             return
+    elif stage_cleared:
+        if clear_exit_transitioning:
+            clear_exit_elapsed = min(
+                CLEAR_EXIT_FADE_DURATION,
+                clear_exit_elapsed + frame_dt
+            )
+            if clear_exit_elapsed >= CLEAR_EXIT_FADE_DURATION:
+                return_to_stage_select()
+                return
+        else:
+            clear_frame_elapsed += frame_dt
+            frame_steps = int(
+                (clear_frame_elapsed + 1e-9) / CLEAR_FRAME_DURATION
+            )
+            if frame_steps:
+                clear_frame_elapsed = max(
+                    0.0,
+                    clear_frame_elapsed -
+                    frame_steps * CLEAR_FRAME_DURATION
+                )
+                clear_frame_index = (
+                    clear_frame_index + frame_steps
+                ) % CLEAR_FRAME_COUNT
+        return
     else:
+        stage_elapsed += frame_dt
         enemies.extend(spawn_manager.update(frame_dt, player))
 
     if hit_stop_remaining > 0.0 and not stage_failed:
@@ -474,6 +565,12 @@ def update():
                 )
             enemy.knock_down()
     enemies[:] = [enemy for enemy in enemies if not enemy.is_finished]
+    if (
+        not stage_failed and
+        player.health > 0 and
+        stage_elapsed >= STAGE_MUSIC_DURATION
+    ):
+        start_stage_clear()
 
 def draw():
     clear_canvas()
@@ -495,9 +592,37 @@ def draw():
         effect.draw(camera_offset_x, camera_offset_y)
     player.draw_health(camera_offset_x, camera_offset_y)
     draw_combo()
+    if stage_cleared:
+        source_x, source_y, source_w, source_h = (
+            CLEAR_FRAME_RECTS[clear_frame_index]
+        )
+        scale = min(
+            CLEAR_DRAW_W / source_w,
+            CLEAR_DRAW_H / source_h
+        )
+        draw_w = source_w * scale
+        draw_h = source_h * scale
+        clear_image.clip_composite_draw(
+            source_x,
+            clear_image.h - source_y - source_h,
+            source_w,
+            source_h,
+            0,
+            '',
+            SCREEN_W / 2,
+            SCREEN_H / 2,
+            draw_w,
+            draw_h
+        )
     if stage_failed:
         draw_black_overlay(
             255 * fail_transition_elapsed / FAIL_TRANSITION_DURATION,
+            SCREEN_W,
+            SCREEN_H
+        )
+    elif stage_cleared and clear_exit_transitioning:
+        draw_black_overlay(
+            255 * clear_exit_elapsed / CLEAR_EXIT_FADE_DURATION,
             SCREEN_W,
             SCREEN_H
         )
