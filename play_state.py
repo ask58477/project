@@ -4,14 +4,28 @@ from pico2d import load_wav, load_music
 from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_SPACE
 import game_framework
 from player import Player
-from spawn_manager import SpawnManager
+from spawn_manager import SpawnManager, STAGE2_MUSIC_DURATION
+from spawn_manager import STAGE2_SPAWN_SCHEDULE
 from fade import draw_black_overlay
 
 game_speed = 1.0
 FADE_IN_DURATION = 0.8
 FAIL_TRANSITION_DURATION = 2.5
-# Duration measured from resources/1track.mp3.
-STAGE_MUSIC_DURATION = 64.130542
+STAGE_BACKGROUNDS = {
+    1: 'resources/stage1.png',
+    2: 'resources/backgrounds.png',
+}
+STAGE_MUSIC_PATHS = {
+    1: 'resources/1track.mp3',
+    2: 'resources/stage2bgm.mp3',
+}
+STAGE_MUSIC_DURATIONS = {
+    1: 64.130542,
+    2: STAGE2_MUSIC_DURATION,
+}
+STAGE_SPAWN_SCHEDULES = {
+    2: STAGE2_SPAWN_SCHEDULE,
+}
 CLEAR_FRAME_DURATION = 0.1
 CLEAR_DRAW_W = 900
 CLEAR_DRAW_H = 500
@@ -96,6 +110,8 @@ fade_in_elapsed = 0.0
 fail_transition_elapsed = 0.0
 stage_failed = False
 stage_elapsed = 0.0
+current_stage = 1
+current_music_duration = STAGE_MUSIC_DURATIONS[current_stage]
 stage_cleared = False
 clear_frame_elapsed = 0.0
 clear_frame_index = 0
@@ -215,7 +231,8 @@ class RatingEffect:
 def enter():
     global game_speed, hit_stop_remaining, background
     global fade_in_elapsed, fail_transition_elapsed, stage_failed
-    global stage_elapsed, stage_cleared, clear_frame_elapsed
+    global stage_elapsed, current_music_duration
+    global stage_cleared, clear_frame_elapsed
     global clear_frame_index, clear_image
     global clear_exit_transitioning, clear_exit_elapsed
     global camera_shake_remaining, camera_shake_duration
@@ -242,7 +259,7 @@ def enter():
     camera_shake_strength = 0.0
     camera_offset_x = 0.0
     camera_offset_y = 0.0
-    background = load_image('resources/stage1.png')
+    background = load_image(STAGE_BACKGROUNDS[current_stage])
     clear_image = load_image('resources/clear.png')
     parry_effect_image = load_image('resources/effect.png')
     attack_effect_image = load_image('resources/effect3.png')
@@ -254,15 +271,18 @@ def enter():
     player_hit_sound = load_wav('resources/player_hit.wav')
     stage_fail_sound = load_wav('resources/stage_fail.wav')
     stage_clear_sound = load_wav('resources/stage_clear.wav')
-    stage_music = load_music('resources/1track.mp3')
+    stage_music = load_music(STAGE_MUSIC_PATHS[current_stage])
     stage_music.repeat_play()
+    current_music_duration = STAGE_MUSIC_DURATIONS[current_stage]
     parry_effects = []
     attack_effects = []
     rating_effects = []
     combo_count = 0
     player = Player()
     enemies = []
-    spawn_manager = SpawnManager()
+    spawn_manager = SpawnManager(
+        STAGE_SPAWN_SCHEDULES.get(current_stage)
+    )
 
 def exit():
     global player, enemies, parry_effects, attack_effects, rating_effects
@@ -294,6 +314,12 @@ def resume():
 def return_to_stage_select():
     import stage_select_state
     game_framework.change_state(stage_select_state)
+
+def set_stage(stage_number):
+    global current_stage
+    if stage_number not in STAGE_BACKGROUNDS:
+        raise ValueError('Unsupported playable stage: {}'.format(stage_number))
+    current_stage = stage_number
 
 def start_stage_clear():
     global stage_cleared, clear_frame_elapsed, clear_frame_index
@@ -568,7 +594,7 @@ def update():
     if (
         not stage_failed and
         player.health > 0 and
-        stage_elapsed >= STAGE_MUSIC_DURATION
+        stage_elapsed >= current_music_duration
     ):
         start_stage_clear()
 

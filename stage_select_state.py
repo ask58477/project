@@ -111,7 +111,8 @@ def update():
         transition_elapsed + game_framework.frame_time
     )
     if transition_elapsed >= TRANSITION_DURATION:
-        if selected_stage == 1:
+        if selected_stage in (1, 2):
+            play_state.set_stage(selected_stage)
             game_framework.change_state(play_state)
         else:
             import stage_map_state
