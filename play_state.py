@@ -346,6 +346,20 @@ def register_combo_hit(rating):
     elif rating == 'GOOD':
         combo_count += 1
 
+def get_nearest_slash_target(hitbox):
+    candidates = []
+    for enemy in enemies:
+        if enemy.state == 'KNOCKED_DOWN':
+            continue
+        rating = player.get_hit_rating(enemy.x)
+        if rating is None or not enemy.overlaps_hitbox(hitbox):
+            continue
+        candidates.append((abs(enemy.x - player.x), enemy, rating))
+    if not candidates:
+        return None, None
+    _, enemy, rating = min(candidates, key=lambda candidate: candidate[0])
+    return enemy, rating
+
 def draw_combo():
     digits = str(combo_count)
     digit_width = min(
@@ -540,23 +554,24 @@ def update():
     player_hitbox = player.get_hitbox()
     for enemy in enemies:
         enemy.update(dt)
-        if slash_hitbox is not None:
-            rating = player.get_hit_rating(enemy.x)
-            if rating is not None and enemy.hit_by_slash(slash_hitbox):
-                player.register_slash_hit()
-                register_combo_hit(rating)
-                slash_hit_sound.play()
-                if rating in RATING_FRAME_TOPS:
-                    rating_effects.append(
-                        RatingEffect(
-                            enemy.x,
-                            enemy.y + 170,
-                            RATING_FRAME_TOPS[rating]
-                        )
+    if slash_hitbox is not None:
+        target, rating = get_nearest_slash_target(slash_hitbox)
+        if target is not None and target.hit_by_slash(slash_hitbox):
+            player.register_slash_hit()
+            register_combo_hit(rating)
+            slash_hit_sound.play()
+            if rating in RATING_FRAME_TOPS:
+                rating_effects.append(
+                    RatingEffect(
+                        target.x,
+                        target.y + 170,
+                        RATING_FRAME_TOPS[rating]
                     )
-                trigger_camera_shake(
-                    SLASH_SHAKE_STRENGTH, SLASH_SHAKE_DURATION
                 )
+            trigger_camera_shake(
+                SLASH_SHAKE_STRENGTH, SLASH_SHAKE_DURATION
+            )
+    for enemy in enemies:
         if parry_hitbox is not None:
             rating = player.get_hit_rating(enemy.x)
             if rating is not None and enemy.hit_by_parry(parry_hitbox):

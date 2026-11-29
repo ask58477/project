@@ -58,8 +58,11 @@ class Player:
         self.parry_recovery = 0.0
 
     def start_slash(self, direction):
-        if self.state in (
-                'SLASH', 'PARRY', 'WHIFF_RECOVERY', 'PARRY_RECOVERY'):
+        if self.state == 'SLASH' and not self.slash_hit:
+            return
+        if self.state == 'PARRY' and not self.parry_hit:
+            return
+        if self.state in ('WHIFF_RECOVERY', 'PARRY_RECOVERY'):
             return
 
         self.dir = direction
@@ -69,8 +72,11 @@ class Player:
         self.slash_hit = False
 
     def start_parry(self, direction):
-        if self.state in (
-                'SLASH', 'PARRY', 'WHIFF_RECOVERY', 'PARRY_RECOVERY'):
+        if self.state == 'SLASH' and not self.slash_hit:
+            return
+        if self.state == 'PARRY' and not self.parry_hit:
+            return
+        if self.state in ('WHIFF_RECOVERY', 'PARRY_RECOVERY'):
             return
 
         self.dir = direction
