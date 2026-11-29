@@ -9,6 +9,7 @@ from fade import draw_black_overlay
 
 game_speed = 1.0
 FADE_IN_DURATION = 0.8
+FAIL_TRANSITION_DURATION = 2.5
 HIT_STOP_DURATION = 0.06
 hit_stop_remaining = 0.0
 SLASH_SHAKE_STRENGTH = 3
@@ -71,6 +72,8 @@ rating_effects = []
 combo_image = None
 combo_count = 0
 fade_in_elapsed = 0.0
+fail_transition_elapsed = 0.0
+stage_failed = False
 parry_sound = None
 slash_sound = None
 slash_hit_sound = None
@@ -183,7 +186,7 @@ class RatingEffect:
 
 def enter():
     global game_speed, hit_stop_remaining, background
-    global fade_in_elapsed
+    global fade_in_elapsed, fail_transition_elapsed, stage_failed
     global camera_shake_remaining, camera_shake_duration
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
@@ -194,6 +197,8 @@ def enter():
     global spawn_manager
     game_speed = 1.0
     fade_in_elapsed = 0.0
+    fail_transition_elapsed = 0.0
+    stage_failed = False
     hit_stop_remaining = 0.0
     camera_shake_remaining = 0.0
     camera_shake_duration = 0.0
@@ -314,18 +319,33 @@ def handle_events():
         elif event.type == SDL_KEYDOWN:
             if event.key == SDLK_ESCAPE:
                 game_framework.quit()
-        player.handle_event(event)
+        if not stage_failed:
+            player.handle_event(event)
 
 def update():
-    global hit_stop_remaining, combo_count, fade_in_elapsed
+    global game_speed, hit_stop_remaining, combo_count, fade_in_elapsed
+    global fail_transition_elapsed, stage_failed
     frame_dt = game_framework.frame_time
-    enemies.extend(spawn_manager.update(frame_dt, player))
     update_camera_shake(game_framework.frame_time)
     fade_in_elapsed = min(
         FADE_IN_DURATION,
         fade_in_elapsed + game_framework.frame_time
     )
-    if hit_stop_remaining > 0.0:
+    if stage_failed:
+        fail_transition_elapsed = min(
+            FAIL_TRANSITION_DURATION,
+            fail_transition_elapsed + frame_dt
+        )
+        progress = fail_transition_elapsed / FAIL_TRANSITION_DURATION
+        game_speed = 1.0 - progress
+        if fail_transition_elapsed >= FAIL_TRANSITION_DURATION:
+            import stage_select_state
+            game_framework.change_state(stage_select_state)
+            return
+    else:
+        enemies.extend(spawn_manager.update(frame_dt, player))
+
+    if hit_stop_remaining > 0.0 and not stage_failed:
         hit_stop_remaining = max(
             0.0, hit_stop_remaining - game_framework.frame_time
         )
@@ -447,6 +467,8 @@ def update():
                 player_hit_sound.play()
                 if player.health == 0:
                     stage_fail_sound.play()
+                    stage_failed = True
+                    fail_transition_elapsed = 0.0
                 trigger_camera_shake(
                     DAMAGE_SHAKE_STRENGTH, DAMAGE_SHAKE_DURATION
                 )
@@ -473,7 +495,13 @@ def draw():
         effect.draw(camera_offset_x, camera_offset_y)
     player.draw_health(camera_offset_x, camera_offset_y)
     draw_combo()
-    if fade_in_elapsed < FADE_IN_DURATION:
+    if stage_failed:
+        draw_black_overlay(
+            255 * fail_transition_elapsed / FAIL_TRANSITION_DURATION,
+            SCREEN_W,
+            SCREEN_H
+        )
+    elif fade_in_elapsed < FADE_IN_DURATION:
         draw_black_overlay(
             255 * (1.0 - fade_in_elapsed / FADE_IN_DURATION),
             SCREEN_W,
