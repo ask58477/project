@@ -1,4 +1,5 @@
 import random
+import pico2d
 from pico2d import clear_canvas, update_canvas, get_events, load_image
 from pico2d import load_wav, load_music
 from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_SPACE
@@ -9,6 +10,8 @@ from spawn_manager import STAGE2_SPAWN_SCHEDULE
 from fade import draw_black_overlay
 
 game_speed = 1.0
+FEVER_COMBO_THRESHOLD = 50
+FEVER_SPEED_MULTIPLIER = 1.2
 FADE_IN_DURATION = 0.8
 FAIL_TRANSITION_DURATION = 2.5
 STAGE_BACKGROUNDS = {
@@ -18,6 +21,9 @@ STAGE_BACKGROUNDS = {
 STAGE_MUSIC_PATHS = {
     1: 'resources/1track.mp3',
     2: 'resources/stage2bgm.mp3',
+}
+STAGE_FEVER_MUSIC_PATHS = {
+    2: 'resources/stage2bgm_fever.mp3',
 }
 STAGE_MUSIC_DURATIONS = {
     1: 64.130542,
@@ -106,6 +112,7 @@ rating_effect_image = None
 rating_effects = []
 combo_image = None
 combo_count = 0
+fever_mode = False
 fade_in_elapsed = 0.0
 fail_transition_elapsed = 0.0
 stage_failed = False
@@ -239,6 +246,7 @@ def enter():
     global camera_shake_strength, camera_offset_x, camera_offset_y
     global parry_effect_image, parry_effects, attack_effect_image
     global attack_effects, rating_effect_image, combo_image, combo_count
+    global fever_mode
     global parry_sound, slash_sound, slash_hit_sound, stage_music
     global player_hit_sound, stage_fail_sound, stage_clear_sound
     global rating_effects, player, enemies
@@ -345,6 +353,33 @@ def register_combo_hit(rating):
         combo_count += 2
     elif rating == 'GOOD':
         combo_count += 1
+    set_fever_mode(combo_count >= FEVER_COMBO_THRESHOLD)
+
+def set_fever_mode(enabled):
+    global fever_mode, stage_music
+    enabled = enabled and current_stage in STAGE_FEVER_MUSIC_PATHS
+    if fever_mode == enabled:
+        return
+
+    fever_mode = enabled
+    if stage_music is None:
+        return
+
+    music_path = (
+        STAGE_FEVER_MUSIC_PATHS[current_stage]
+        if fever_mode
+        else STAGE_MUSIC_PATHS[current_stage]
+    )
+    stage_music.stop()
+    stage_music = load_music(music_path)
+    stage_music.play(-1)
+    music_position = stage_elapsed / (
+        FEVER_SPEED_MULTIPLIER if fever_mode else 1.0
+    )
+    if pico2d.Mix_SetMusicPosition(music_position) != 0:
+        raise RuntimeError(
+            'Could not seek stage music while changing Fever Mode'
+        )
 
 def get_nearest_slash_target(hitbox):
     candidates = []
@@ -433,6 +468,9 @@ def update():
     global fail_transition_elapsed, stage_failed, stage_elapsed
     global clear_frame_elapsed, clear_frame_index, clear_exit_elapsed
     frame_dt = game_framework.frame_time
+    stage_time_scale = (
+        FEVER_SPEED_MULTIPLIER if fever_mode else 1.0
+    )
     update_camera_shake(game_framework.frame_time)
     fade_in_elapsed = min(
         FADE_IN_DURATION,
@@ -473,8 +511,10 @@ def update():
                 ) % CLEAR_FRAME_COUNT
         return
     else:
-        stage_elapsed += frame_dt
-        enemies.extend(spawn_manager.update(frame_dt, player))
+        stage_elapsed += frame_dt * stage_time_scale
+        enemies.extend(
+            spawn_manager.update(frame_dt * stage_time_scale, player)
+        )
 
     if hit_stop_remaining > 0.0 and not stage_failed:
         hit_stop_remaining = max(
@@ -534,6 +574,7 @@ def update():
             )
         )
         combo_count = 0
+        set_fever_mode(False)
     if (
         previous_player_state == 'SLASH' and
         player.state == 'WHIFF_RECOVERY'
@@ -553,7 +594,7 @@ def update():
     parry_hitbox = player.get_parry_hitbox()
     player_hitbox = player.get_hitbox()
     for enemy in enemies:
-        enemy.update(dt)
+        enemy.update(dt * stage_time_scale)
     if slash_hitbox is not None:
         target, rating = get_nearest_slash_target(slash_hitbox)
         if target is not None and target.hit_by_slash(slash_hitbox):
