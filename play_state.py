@@ -1,10 +1,14 @@
 import random
 import pico2d
+import pico2d.pico2d as pico2d_backend
 from pico2d import clear_canvas, update_canvas, get_events, load_image
-from pico2d import load_wav, load_music
+from pico2d import draw_rectangle, load_wav, load_music
 from pico2d import SDL_QUIT, SDL_KEYDOWN, SDLK_ESCAPE, SDLK_SPACE
+from pico2d import SDL_SetRenderDrawBlendMode, SDL_BLENDMODE_BLEND
+from pico2d import SDL_BLENDMODE_NONE
 import game_framework
-from player import Player
+from player import Player, ATTACK_NEAR_DISTANCE, PERFECT_MAX_DISTANCE
+from player import ATTACK_FAR_DISTANCE
 from spawn_manager import SpawnManager, STAGE2_MUSIC_DURATION
 from spawn_manager import STAGE2_SPAWN_SCHEDULE
 from fade import draw_black_overlay
@@ -12,6 +16,7 @@ from fade import draw_black_overlay
 game_speed = 1.0
 FEVER_COMBO_THRESHOLD = 50
 FEVER_SPEED_MULTIPLIER = 1.2
+HITBOX_GUIDE_DURATION = 5.0
 FADE_IN_DURATION = 0.8
 FAIL_TRANSITION_DURATION = 2.5
 STAGE_BACKGROUNDS = {
@@ -117,6 +122,7 @@ fade_in_elapsed = 0.0
 fail_transition_elapsed = 0.0
 stage_failed = False
 stage_elapsed = 0.0
+hitbox_guide_remaining = 0.0
 current_stage = 1
 current_music_duration = STAGE_MUSIC_DURATIONS[current_stage]
 stage_cleared = False
@@ -238,7 +244,8 @@ class RatingEffect:
 def enter():
     global game_speed, hit_stop_remaining, background
     global fade_in_elapsed, fail_transition_elapsed, stage_failed
-    global stage_elapsed, current_music_duration
+    global stage_elapsed, hitbox_guide_remaining
+    global current_music_duration
     global stage_cleared, clear_frame_elapsed
     global clear_frame_index, clear_image
     global clear_exit_transitioning, clear_exit_elapsed
@@ -256,6 +263,7 @@ def enter():
     fail_transition_elapsed = 0.0
     stage_failed = False
     stage_elapsed = 0.0
+    hitbox_guide_remaining = HITBOX_GUIDE_DURATION
     stage_cleared = False
     clear_frame_elapsed = 0.0
     clear_frame_index = 0
@@ -443,6 +451,41 @@ def update_camera_shake(dt):
     camera_offset_x = random.uniform(-intensity, intensity)
     camera_offset_y = random.uniform(-intensity, intensity)
 
+def draw_hitbox_guide():
+    if hitbox_guide_remaining <= 0.0:
+        return
+
+    if SDL_SetRenderDrawBlendMode(
+            pico2d_backend.renderer, SDL_BLENDMODE_BLEND) != 0:
+        raise RuntimeError('Could not enable blending for hitbox guide')
+    try:
+        bottom = player.y - 73 + camera_offset_y
+        top = player.y + 65 + camera_offset_y
+        for direction in (-1, 1):
+            perfect_near = (
+                player.x + direction * ATTACK_NEAR_DISTANCE
+            )
+            perfect_far = (
+                player.x + direction * PERFECT_MAX_DISTANCE
+            )
+            good_far = player.x + direction * ATTACK_FAR_DISTANCE
+            perfect_left = min(perfect_near, perfect_far) + camera_offset_x
+            perfect_right = max(perfect_near, perfect_far) + camera_offset_x
+            good_left = min(perfect_far, good_far) + camera_offset_x
+            good_right = max(perfect_far, good_far) + camera_offset_x
+            draw_rectangle(
+                perfect_left, bottom, perfect_right, top,
+                255, 100, 100, 75, filled=True
+            )
+            draw_rectangle(
+                good_left, bottom, good_right, top,
+                100, 255, 140, 75, filled=True
+            )
+    finally:
+        SDL_SetRenderDrawBlendMode(
+            pico2d_backend.renderer, SDL_BLENDMODE_NONE
+        )
+
 def handle_events():
     global clear_exit_transitioning, clear_exit_elapsed
     events = get_events()
@@ -465,9 +508,13 @@ def handle_events():
 
 def update():
     global game_speed, hit_stop_remaining, combo_count, fade_in_elapsed
+    global hitbox_guide_remaining
     global fail_transition_elapsed, stage_failed, stage_elapsed
     global clear_frame_elapsed, clear_frame_index, clear_exit_elapsed
     frame_dt = game_framework.frame_time
+    hitbox_guide_remaining = max(
+        0.0, hitbox_guide_remaining - frame_dt
+    )
     stage_time_scale = (
         FEVER_SPEED_MULTIPLIER if fever_mode else 1.0
     )
@@ -646,6 +693,8 @@ def update():
                     DAMAGE_SHAKE_STRENGTH, DAMAGE_SHAKE_DURATION
                 )
             enemy.knock_down()
+    if not stage_failed:
+        player.apply_buffered_action()
     enemies[:] = [enemy for enemy in enemies if not enemy.is_finished]
     if (
         not stage_failed and
@@ -663,6 +712,7 @@ def draw():
         background.w * scale,
         background.h * scale
     )
+    draw_hitbox_guide()
     for enemy in enemies:
         enemy.draw(camera_offset_x, camera_offset_y)
     player.draw(camera_offset_x, camera_offset_y)

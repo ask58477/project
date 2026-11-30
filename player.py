@@ -36,7 +36,7 @@ PARRY_MISS_RECOVERY_DURATION = 0.1
 DAMAGE_INVINCIBILITY_DURATION = 1.0
 GROUND_Y = 170
 ATTACK_NEAR_DISTANCE = 50
-PERFECT_MAX_DISTANCE = 110
+PERFECT_MAX_DISTANCE = 125
 ATTACK_FAR_DISTANCE = 160
 
 class Player:
@@ -58,15 +58,19 @@ class Player:
         self.parry_hit = False
         self.parry_recovery = 0.0
         self.invincibility_remaining = 0.0
+        self.buffered_action = None
 
     def start_slash(self, direction):
         if self.state == 'SLASH' and not self.slash_hit:
+            self.buffered_action = ('slash', direction)
             return
         if self.state == 'PARRY' and not self.parry_hit:
+            self.buffered_action = ('slash', direction)
             return
         if self.state in ('WHIFF_RECOVERY', 'PARRY_RECOVERY'):
             return
 
+        self.buffered_action = None
         self.dir = direction
         self.state = 'SLASH'
         self.frame = 0.0
@@ -75,12 +79,15 @@ class Player:
 
     def start_parry(self, direction):
         if self.state == 'SLASH' and not self.slash_hit:
+            self.buffered_action = ('parry', direction)
             return
         if self.state == 'PARRY' and not self.parry_hit:
+            self.buffered_action = ('parry', direction)
             return
         if self.state in ('WHIFF_RECOVERY', 'PARRY_RECOVERY'):
             return
 
+        self.buffered_action = None
         self.dir = direction
         self.state = 'PARRY'
         self.frame = 0.0
@@ -115,6 +122,7 @@ class Player:
                 else:
                     self.state = 'WHIFF_RECOVERY'
                     self.whiff_recovery = WHIFF_RECOVERY_DURATION
+                    self.buffered_action = None
                     self.frame = slash_frame_count - 1
                     self.row = 2
             else:
@@ -129,6 +137,7 @@ class Player:
                 else:
                     self.state = 'PARRY_RECOVERY'
                     self.parry_recovery = PARRY_MISS_RECOVERY_DURATION
+                    self.buffered_action = None
                     self.frame = len(SPRITE_LEFT_TABLE[3]) - 1
                     self.row = 3
             else:
@@ -153,6 +162,27 @@ class Player:
     def register_parry_hit(self):
         if self.state == 'PARRY':
             self.parry_hit = True
+
+    def apply_buffered_action(self):
+        if self.buffered_action is None:
+            return
+        if self.state in ('WHIFF_RECOVERY', 'PARRY_RECOVERY'):
+            self.buffered_action = None
+            return
+
+        confirmed_hit = (
+            (self.state == 'SLASH' and self.slash_hit) or
+            (self.state == 'PARRY' and self.parry_hit)
+        )
+        if not confirmed_hit:
+            return
+
+        action, direction = self.buffered_action
+        self.buffered_action = None
+        if action == 'slash':
+            self.start_slash(direction)
+        else:
+            self.start_parry(direction)
 
     def draw(self, cam_x=0, cam_y=0):
         frames_in_row = SPRITE_LEFT_TABLE[self.row]
