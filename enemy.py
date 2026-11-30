@@ -151,7 +151,9 @@ class Enemy:
             enemy_bottom > top or enemy_top < bottom
         )
 
-    def draw(self, cam_x=0, cam_y=0):
+    def draw(
+            self, cam_x=0, cam_y=0, zoom=1.0,
+            focus_x=640, focus_y=170):
         if self.state == 'KNOCKED_DOWN':
             knockdown_idx = min(
                 int(self.knockdown_elapsed / KNOCKDOWN_FRAME_DURATION),
@@ -162,6 +164,8 @@ class Enemy:
         else:
             frame_idx = int(self.frame)
             sprite_row = self.sprite_row
+        draw_x = focus_x + (self.x - focus_x) * zoom + cam_x
+        draw_y = focus_y + (self.y - focus_y) * zoom + cam_y
         self.image.clip_composite_draw(
             frame_idx * FRAME_W,
             self.image.h - (sprite_row + 1) * FRAME_H,
@@ -169,10 +173,10 @@ class Enemy:
             FRAME_H,
             self.rotation,
             'h' if self.direction == -1 else '',
-            self.x + cam_x,
-            self.y + cam_y,
-            DRAW_W,
-            DRAW_H
+            draw_x,
+            draw_y,
+            DRAW_W * zoom,
+            DRAW_H * zoom
         )
 
 

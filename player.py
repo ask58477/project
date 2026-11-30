@@ -184,7 +184,7 @@ class Player:
         else:
             self.start_parry(direction)
 
-    def draw(self, cam_x=0, cam_y=0):
+    def draw(self, cam_x=0, cam_y=0, zoom=1.0):
         frames_in_row = SPRITE_LEFT_TABLE[self.row]
         frame_idx = int(self.frame)
         if self.state in ('SLASH', 'WHIFF_RECOVERY') and self.row == 2:
@@ -198,17 +198,18 @@ class Player:
 
         flip = 'h' if self.dir == -1 else ''
         offset_dir = 15 if self.dir == 1 else -15
-        draw_x = self.x + offset_dir + cam_x
+        draw_x = self.x + offset_dir
         if self.state == 'IDLE':
             draw_x += self.dir * IDLE_DRAW_OFFSETS.get(frame_idx, 0)
         if self.state in ('SLASH', 'WHIFF_RECOVERY'):
             draw_x += self.dir * SLASH_DRAW_OFFSETS.get((self.row, frame_idx), 0)
+        draw_x = self.x + (draw_x - self.x) * zoom + cam_x
 
         self.image.clip_composite_draw(
             left, bottom, w, h,
             0, flip,
             draw_x, self.y + cam_y,
-            DRAW_W, DRAW_H
+            DRAW_W * zoom, DRAW_H * zoom
         )
 
     def get_slash_hitbox(self):
@@ -261,11 +262,17 @@ class Player:
         self.invincibility_remaining = DAMAGE_INVINCIBILITY_DURATION
         return True
 
-    def draw_health(self, cam_x=0, cam_y=0):
+    def draw_health(self, cam_x=0, cam_y=0, zoom=1.0):
         segment_w, segment_h, gap = 30, 12, 4
         total_width = self.max_health * segment_w + (self.max_health - 1) * gap
-        left = self.x - total_width / 2 + cam_x
-        bottom = self.y + DRAW_H / 2 - 32 + cam_y
+        left = self.x - total_width / 2
+        left = self.x + (left - self.x) * zoom + cam_x
+        bottom = self.y + DRAW_H / 2 - 32
+        bottom = self.y + (bottom - self.y) * zoom + cam_y
+        total_width *= zoom
+        segment_w *= zoom
+        segment_h *= zoom
+        gap *= zoom
         for index in range(self.max_health):
             color = (220, 48, 48) if index < self.health else (70, 70, 70)
             segment_left = left + index * (segment_w + gap)
@@ -276,7 +283,8 @@ class Player:
             )
 
         draw_rectangle(
-            left - 3, bottom - 3,
-            left + total_width + 3, bottom + segment_h + 3,
+            left - 3 * zoom, bottom - 3 * zoom,
+            left + total_width + 3 * zoom,
+            bottom + segment_h + 3 * zoom,
             235, 235, 235
         )

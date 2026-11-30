@@ -1,3 +1,4 @@
+import math
 import random
 import pico2d
 import pico2d.pico2d as pico2d_backend
@@ -17,6 +18,12 @@ game_speed = 1.0
 FEVER_COMBO_THRESHOLD = 50
 FEVER_SPEED_MULTIPLIER = 1.2
 HITBOX_GUIDE_DURATION = 5.0
+STAGE2_CAMERA_CUES = (
+    (18.0, 2.0, 0.0, 95),
+    (35.0, 2.6, 0.08, 0),
+    (57.0, 2.0, 0.0, 85),
+    (74.0, 2.6, 0.08, 0),
+)
 FADE_IN_DURATION = 0.8
 FAIL_TRANSITION_DURATION = 2.5
 STAGE_BACKGROUNDS = {
@@ -154,10 +161,15 @@ class ParryEffect:
     def is_finished(self):
         return self.elapsed >= EFFECT_FRAME_COUNT * EFFECT_FRAME_DURATION
 
-    def draw(self, cam_x, cam_y):
+    def draw(
+            self, cam_x, cam_y, zoom=1.0,
+            focus_x=640, focus_y=170):
         frame = min(
             int(self.elapsed / EFFECT_FRAME_DURATION),
             EFFECT_FRAME_COUNT - 1
+        )
+        draw_x, draw_y = transform_camera_point(
+            self.x, self.y, zoom, focus_x, focus_y, cam_x, cam_y
         )
         parry_effect_image.clip_composite_draw(
             frame * EFFECT_FRAME_STRIDE,
@@ -166,10 +178,10 @@ class ParryEffect:
             EFFECT_FRAME_HEIGHT,
             0,
             '',
-            self.x + cam_x,
-            self.y + cam_y,
-            EFFECT_DRAW_W,
-            EFFECT_DRAW_H
+            draw_x,
+            draw_y,
+            EFFECT_DRAW_W * zoom,
+            EFFECT_DRAW_H * zoom
         )
 
 class AttackEffect:
@@ -190,10 +202,15 @@ class AttackEffect:
             ATTACK_EFFECT_FRAME_COUNT * ATTACK_EFFECT_FRAME_DURATION
         )
 
-    def draw(self, cam_x, cam_y):
+    def draw(
+            self, cam_x, cam_y, zoom=1.0,
+            focus_x=640, focus_y=170):
         frame = min(
             int(self.elapsed / ATTACK_EFFECT_FRAME_DURATION),
             ATTACK_EFFECT_FRAME_COUNT - 1
+        )
+        draw_x, draw_y = transform_camera_point(
+            self.x, self.y, zoom, focus_x, focus_y, cam_x, cam_y
         )
         attack_effect_image.clip_composite_draw(
             frame * ATTACK_EFFECT_FRAME_STRIDE,
@@ -203,10 +220,10 @@ class AttackEffect:
             ATTACK_EFFECT_FRAME_HEIGHT,
             0,
             'h' if self.direction == -1 else '',
-            self.x + cam_x,
-            self.y + cam_y,
-            ATTACK_EFFECT_DRAW_W,
-            ATTACK_EFFECT_DRAW_H
+            draw_x,
+            draw_y,
+            ATTACK_EFFECT_DRAW_W * zoom,
+            ATTACK_EFFECT_DRAW_H * zoom
         )
 
 class RatingEffect:
@@ -223,10 +240,15 @@ class RatingEffect:
     def is_finished(self):
         return self.elapsed >= RATING_FRAME_COUNT * RATING_FRAME_DURATION
 
-    def draw(self, cam_x, cam_y):
+    def draw(
+            self, cam_x, cam_y, zoom=1.0,
+            focus_x=640, focus_y=170):
         frame = min(
             int(self.elapsed / RATING_FRAME_DURATION),
             RATING_FRAME_COUNT - 1
+        )
+        draw_x, draw_y = transform_camera_point(
+            self.x, self.y, zoom, focus_x, focus_y, cam_x, cam_y
         )
         rating_effect_image.clip_composite_draw(
             frame * RATING_FRAME_STRIDE,
@@ -235,10 +257,10 @@ class RatingEffect:
             RATING_FRAME_HEIGHT,
             0,
             '',
-            self.x + cam_x,
-            self.y + cam_y,
-            RATING_EFFECT_DRAW_W,
-            RATING_EFFECT_DRAW_H
+            draw_x,
+            draw_y,
+            RATING_EFFECT_DRAW_W * zoom,
+            RATING_EFFECT_DRAW_H * zoom
         )
 
 def enter():
@@ -451,7 +473,27 @@ def update_camera_shake(dt):
     camera_offset_x = random.uniform(-intensity, intensity)
     camera_offset_y = random.uniform(-intensity, intensity)
 
-def draw_hitbox_guide():
+def get_stage2_camera_effect():
+    if current_stage != 2 or stage_failed or stage_cleared:
+        return 1.0, 0
+
+    for start_time, duration, zoom_amount, dim_alpha in STAGE2_CAMERA_CUES:
+        progress = (stage_elapsed - start_time) / duration
+        if 0.0 <= progress <= 1.0:
+            intensity = (1.0 - math.cos(math.pi * 2.0 * progress)) / 2.0
+            return 1.0 + zoom_amount * intensity, int(
+                dim_alpha * intensity
+            )
+    return 1.0, 0
+
+def transform_camera_point(
+        x, y, zoom, focus_x, focus_y, cam_x=0.0, cam_y=0.0):
+    return (
+        focus_x + (x - focus_x) * zoom + cam_x,
+        focus_y + (y - focus_y) * zoom + cam_y
+    )
+
+def draw_hitbox_guide(zoom=1.0):
     if hitbox_guide_remaining <= 0.0:
         return
 
@@ -459,8 +501,8 @@ def draw_hitbox_guide():
             pico2d_backend.renderer, SDL_BLENDMODE_BLEND) != 0:
         raise RuntimeError('Could not enable blending for hitbox guide')
     try:
-        bottom = player.y - 73 + camera_offset_y
-        top = player.y + 65 + camera_offset_y
+        bottom = player.y - 73
+        top = player.y + 65
         for direction in (-1, 1):
             perfect_near = (
                 player.x + direction * ATTACK_NEAR_DISTANCE
@@ -469,16 +511,48 @@ def draw_hitbox_guide():
                 player.x + direction * PERFECT_MAX_DISTANCE
             )
             good_far = player.x + direction * ATTACK_FAR_DISTANCE
-            perfect_left = min(perfect_near, perfect_far) + camera_offset_x
-            perfect_right = max(perfect_near, perfect_far) + camera_offset_x
-            good_left = min(perfect_far, good_far) + camera_offset_x
-            good_right = max(perfect_far, good_far) + camera_offset_x
+            perfect_left, rect_bottom = transform_camera_point(
+                min(perfect_near, perfect_far),
+                bottom,
+                zoom,
+                player.x,
+                player.y,
+                camera_offset_x,
+                camera_offset_y
+            )
+            perfect_right, rect_top = transform_camera_point(
+                max(perfect_near, perfect_far),
+                top,
+                zoom,
+                player.x,
+                player.y,
+                camera_offset_x,
+                camera_offset_y
+            )
+            good_left, _ = transform_camera_point(
+                min(perfect_far, good_far),
+                bottom,
+                zoom,
+                player.x,
+                player.y,
+                camera_offset_x,
+                camera_offset_y
+            )
+            good_right, _ = transform_camera_point(
+                max(perfect_far, good_far),
+                top,
+                zoom,
+                player.x,
+                player.y,
+                camera_offset_x,
+                camera_offset_y
+            )
             draw_rectangle(
-                perfect_left, bottom, perfect_right, top,
+                perfect_left, rect_bottom, perfect_right, rect_top,
                 255, 100, 100, 75, filled=True
             )
             draw_rectangle(
-                good_left, bottom, good_right, top,
+                good_left, rect_bottom, good_right, rect_top,
                 100, 255, 140, 75, filled=True
             )
     finally:
@@ -705,25 +779,62 @@ def update():
 
 def draw():
     clear_canvas()
+    camera_zoom, screen_dim = get_stage2_camera_effect()
+    focus_x, focus_y = player.x, player.y
     scale = max(SCREEN_W / background.w, SCREEN_H / background.h)
-    background.draw(
-        SCREEN_W / 2 + camera_offset_x,
-        SCREEN_H / 2 + camera_offset_y,
-        background.w * scale,
-        background.h * scale
+    background_x, background_y = transform_camera_point(
+        SCREEN_W / 2,
+        SCREEN_H / 2,
+        camera_zoom,
+        focus_x,
+        focus_y,
+        camera_offset_x,
+        camera_offset_y
     )
-    draw_hitbox_guide()
+    background.draw(
+        background_x,
+        background_y,
+        background.w * scale * camera_zoom,
+        background.h * scale * camera_zoom
+    )
+    draw_hitbox_guide(camera_zoom)
     for enemy in enemies:
-        enemy.draw(camera_offset_x, camera_offset_y)
-    player.draw(camera_offset_x, camera_offset_y)
+        enemy.draw(
+            camera_offset_x,
+            camera_offset_y,
+            camera_zoom,
+            focus_x,
+            focus_y
+        )
+    player.draw(camera_offset_x, camera_offset_y, camera_zoom)
     for effect in attack_effects:
-        effect.draw(camera_offset_x, camera_offset_y)
+        effect.draw(
+            camera_offset_x,
+            camera_offset_y,
+            camera_zoom,
+            focus_x,
+            focus_y
+        )
     for effect in parry_effects:
-        effect.draw(camera_offset_x, camera_offset_y)
+        effect.draw(
+            camera_offset_x,
+            camera_offset_y,
+            camera_zoom,
+            focus_x,
+            focus_y
+        )
     for effect in rating_effects:
-        effect.draw(camera_offset_x, camera_offset_y)
-    player.draw_health(camera_offset_x, camera_offset_y)
+        effect.draw(
+            camera_offset_x,
+            camera_offset_y,
+            camera_zoom,
+            focus_x,
+            focus_y
+        )
+    player.draw_health(camera_offset_x, camera_offset_y, camera_zoom)
     draw_combo()
+    if screen_dim:
+        draw_black_overlay(screen_dim, SCREEN_W, SCREEN_H)
     if stage_cleared:
         source_x, source_y, source_w, source_h = (
             CLEAR_FRAME_RECTS[clear_frame_index]
